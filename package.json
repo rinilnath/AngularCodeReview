@@ -1,0 +1,21 @@
+{
+  "name": "unicredit-angular-review",
+  "version": "1.0.0",
+  "description": "Enterprise static code review tool for UniCredit Angular 21 projects — no external API calls, fully offline",
+  "main": "review.js",
+  "scripts": {
+    "start": "node review.js",
+    "review": "node review.js"
+  },
+  "dependencies": {
+    "chalk": "4.1.2",
+    "commander": "^11.1.0",
+    "js-yaml": "^4.1.0",
+    "xlsx": "^0.18.5"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "author": "UniCredit Engineering",
+  "license": "UNLICENSED"
+}

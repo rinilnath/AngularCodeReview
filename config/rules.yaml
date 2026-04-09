@@ -1,0 +1,1156 @@
+# ============================================================
+#  UniCredit Angular 21 — Code Review Rules Configuration
+#  Version : 1.0.0
+#  Updated : 2026-04
+# ============================================================
+#
+# HOW TO USE:
+#   - Set enabled: false to disable a rule without deleting it
+#   - Use // review-ignore at the end of a line to suppress one finding
+#   - Add new rules following the same structure
+#
+# RULE FIELDS:
+#   id             (required) Unique rule identifier
+#   enabled        (default: true) Set to false to disable
+#   category       One of: Security | Performance | Error Handling |
+#                          Maintainability | Angular 21 | Banking Compliance
+#   severity       CRITICAL | HIGH | MEDIUM | LOW | INFO
+#   name           Short human-readable name
+#   description    What the rule detects and why it matters
+#   pattern        ECMAScript regex applied to source code
+#   flags          Regex flags (default: "i")
+#   mode           "line" (per-line) or "multiline" (full file content)
+#   skip_in_tests  (default: true) Skip this rule for *.spec.ts files
+#   match_in_comments (default: false) Also match comment lines
+#   file_pattern   Optional glob — restrict rule to matching files
+#   message        Short description of the finding (shown in report)
+#   recommendation Actionable fix guidance (shown in report)
+#   compliance     List of compliance standard tags
+#
+# ============================================================
+
+meta:
+  version: "1.0.0"
+  project: "UniCredit Angular 21 Application"
+  description: "Enterprise code review rules — Security, Performance, Quality, Banking Compliance"
+
+settings:
+  include_extensions:
+    - ".ts"
+    - ".js"
+  exclude_patterns:
+    - "node_modules"
+    - "dist"
+    - ".angular"
+    - "coverage"
+    - ".git"
+    - ".cache"
+    - "tmp"
+    - ".nyc_output"
+    - "**/*.d.ts"
+  max_file_size_kb: 500
+
+
+# ============================================================
+#  CATEGORY 1: SECURITY
+# ============================================================
+
+rules:
+
+  - id: SEC-001
+    enabled: true
+    category: Security
+    severity: CRITICAL
+    name: Hardcoded Credentials
+    description: >
+      Detects hardcoded API keys, passwords, tokens, or secrets assigned directly
+      in source code. These must never appear in version-controlled files.
+    pattern: "(api[_-]?key|apikey|api[_-]?secret|access[_-]?token|auth[_-]?token|client[_-]?secret|password|passwd|pwd|secret[_-]?key|private[_-]?key|bearer)\\s*[:=]\\s*['\"`][^'\"`\\s]{8,}['\"`]"
+    flags: "i"
+    mode: line
+    skip_in_tests: false
+    match_in_comments: false
+    message: "Potential hardcoded credential detected in source code."
+    recommendation: >
+      Move sensitive values to Angular environment files (environment.ts / environment.prod.ts)
+      or, for production, use a corporate secrets manager / Azure Key Vault.
+      Never commit secrets — add environment files to .gitignore.
+    compliance:
+      - OWASP-A07:2021
+      - PCI-DSS-3.4
+      - CWE-798
+
+  - id: SEC-002
+    enabled: true
+    category: Security
+    severity: CRITICAL
+    name: eval() Usage
+    description: >
+      eval() executes arbitrary code strings at runtime, creating a severe
+      XSS and code-injection risk. It is never acceptable in banking applications.
+    pattern: "\\beval\\s*\\("
+    flags: ""
+    mode: line
+    skip_in_tests: false
+    message: "eval() is prohibited — it executes arbitrary code strings at runtime."
+    recommendation: >
+      Remove eval() entirely. If you need dynamic behaviour, use explicit mapping
+      objects, switch statements, or Angular's built-in mechanisms.
+    compliance:
+      - OWASP-A03:2021
+      - CWE-95
+      - PCI-DSS-6.3.1
+
+  - id: SEC-003
+    enabled: true
+    category: Security
+    severity: HIGH
+    name: Direct innerHTML Assignment (XSS Risk)
+    description: >
+      Assigning to .innerHTML without Angular's DomSanitizer bypasses XSS
+      protection. An attacker can inject malicious HTML/script via user input.
+    pattern: "\\.innerHTML\\s*="
+    flags: ""
+    mode: line
+    skip_in_tests: true
+    message: "Direct innerHTML assignment may introduce XSS vulnerabilities."
+    recommendation: >
+      Use Angular's [innerHTML] binding with DomSanitizer.bypassSecurityTrustHtml()
+      only when the source is fully trusted and controlled. Prefer Angular's template
+      binding syntax which auto-escapes output.
+    compliance:
+      - OWASP-A03:2021
+      - CWE-79
+      - PCI-DSS-6.2.4
+
+  - id: SEC-004
+    enabled: true
+    category: Security
+    severity: HIGH
+    name: document.write() Usage
+    description: >
+      document.write() is an XSS vector and is incompatible with Angular's
+      change detection. Its use is prohibited.
+    pattern: "document\\.write\\s*\\("
+    flags: "i"
+    mode: line
+    skip_in_tests: false
+    message: "document.write() is a known XSS vector and is incompatible with Angular."
+    recommendation: "Remove document.write(). Use Angular's renderer or template bindings instead."
+    compliance:
+      - OWASP-A03:2021
+      - CWE-79
+
+  - id: SEC-005
+    enabled: true
+    category: Security
+    severity: HIGH
+    name: Sensitive Data in Browser Storage
+    description: >
+      Storing sensitive financial data (tokens, account details, card info) in
+      localStorage or sessionStorage is a security risk — this data is accessible
+      via JavaScript and is not encrypted at rest.
+    pattern: "(localStorage|sessionStorage)\\.(setItem|set)\\s*\\([^,]+,.*?(password|token|card|iban|cvv|pin|secret|key|account|auth)"
+    flags: "i"
+    mode: line
+    skip_in_tests: true
+    message: "Sensitive data may be stored in unencrypted browser storage."
+    recommendation: >
+      Never store sensitive financial data in localStorage/sessionStorage.
+      Use HTTP-only secure cookies for session tokens.
+      For OAuth flows, use memory-only storage (service properties).
+    compliance:
+      - OWASP-A02:2021
+      - PCI-DSS-3.4
+      - CWE-312
+
+  - id: SEC-006
+    enabled: true
+    category: Security
+    severity: HIGH
+    name: Hardcoded HTTP URL (Non-HTTPS)
+    description: >
+      Hardcoded HTTP URLs (not HTTPS) for non-local addresses expose data in transit.
+      Banking applications must enforce TLS for all external communication.
+    pattern: "['\"]http://(?!localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0)[^'\"\\s]+"
+    flags: "i"
+    mode: line
+    skip_in_tests: true
+    message: "Non-HTTPS URL detected — all external communication must use HTTPS/TLS."
+    recommendation: >
+      Replace http:// with https://. Enforce HTTPS in Angular environment
+      files and through HTTP interceptors that reject non-TLS requests.
+    compliance:
+      - OWASP-A02:2021
+      - PCI-DSS-4.2.1
+      - CWE-319
+
+  - id: SEC-007
+    enabled: true
+    category: Security
+    severity: HIGH
+    name: Sensitive Data Logged to Console
+    description: >
+      Logging passwords, tokens, card numbers, IBANs, or PINs to the console
+      exposes sensitive data in browser developer tools and may leak into
+      centralized log aggregation systems.
+    pattern: "console\\.(log|debug|info|warn|error)\\s*\\([^)]*?(password|token|card|iban|cvv|pin|secret|bearer|account|fiscal)"
+    flags: "i"
+    mode: line
+    skip_in_tests: false
+    message: "Console output may contain sensitive financial or authentication data."
+    recommendation: >
+      Remove all console logging of sensitive data. For audit logging, use a
+      dedicated secure logging service that masks or omits sensitive fields.
+    compliance:
+      - OWASP-A09:2021
+      - PCI-DSS-10.3.2
+      - CWE-532
+
+  - id: SEC-008
+    enabled: true
+    category: Security
+    severity: HIGH
+    name: DomSanitizer Security Bypass
+    description: >
+      Calling DomSanitizer.bypassSecurityTrust*() disables Angular's built-in
+      XSS sanitization. Any use requires a documented security review.
+    pattern: "bypassSecurityTrust"
+    flags: ""
+    mode: line
+    skip_in_tests: true
+    message: "Angular DomSanitizer security bypass detected — requires documented review."
+    recommendation: >
+      Audit every bypassSecurityTrust* call. Ensure the source data is fully
+      server-controlled and not influenced by user input. Add a code comment
+      explaining the business justification.
+    compliance:
+      - OWASP-A03:2021
+      - CWE-79
+
+  - id: SEC-009
+    enabled: true
+    category: Security
+    severity: HIGH
+    name: Private Key or Certificate in Source
+    description: >
+      Private key or certificate PEM blocks found in source code.
+      This is a critical secret exposure risk.
+    pattern: "-----BEGIN\\s+(RSA\\s+|EC\\s+|DSA\\s+|OPENSSH\\s+)?PRIVATE\\s+KEY-----"
+    flags: "i"
+    mode: line
+    skip_in_tests: false
+    match_in_comments: true
+    message: "Private key or certificate material detected in source code."
+    recommendation: >
+      Remove immediately. Rotate/revoke the affected key. Store keys in
+      a hardware security module or secrets manager, never in source code.
+    compliance:
+      - OWASP-A07:2021
+      - PCI-DSS-3.5.1
+      - CWE-321
+
+  - id: SEC-010
+    enabled: true
+    category: Security
+    severity: MEDIUM
+    name: Debugger Statement
+    description: >
+      A debugger statement pauses execution in browser developer tools
+      and must not be present in production code.
+    pattern: "\\bdebugger\\b"
+    flags: ""
+    mode: line
+    skip_in_tests: false
+    message: "Debugger statement found — will pause execution in browsers with DevTools open."
+    recommendation: "Remove all debugger statements before merging. Use breakpoints in your IDE instead."
+    compliance:
+      - OWASP-A05:2021
+
+  - id: SEC-011
+    enabled: true
+    category: Security
+    severity: MEDIUM
+    name: Math.random() in Security Context
+    description: >
+      Math.random() is not cryptographically secure. Using it to generate
+      tokens, keys, IDs, nonces, or salts creates predictable values.
+    pattern: "Math\\.random\\s*\\(\\s*\\).*?(token|key|id|secret|pass|salt|nonce|csrf|code)"
+    flags: "i"
+    mode: line
+    skip_in_tests: false
+    message: "Math.random() is cryptographically insecure for generating security tokens or IDs."
+    recommendation: >
+      Use crypto.getRandomValues() (browser) or Node.js crypto.randomBytes()
+      for all security-sensitive random value generation.
+    compliance:
+      - OWASP-A02:2021
+      - CWE-338
+      - PCI-DSS-6.2.4
+
+  - id: SEC-012
+    enabled: true
+    category: Security
+    severity: MEDIUM
+    name: Weak Hashing Algorithm
+    description: >
+      MD5 and SHA-1 are cryptographically broken and must not be used
+      for password hashing, data integrity, or digital signatures.
+    pattern: "\\b(md5|sha1|sha-1|des|rc4|des3)\\b"
+    flags: "i"
+    mode: line
+    skip_in_tests: false
+    message: "Weak or broken cryptographic algorithm referenced."
+    recommendation: >
+      Use SHA-256/SHA-512 for integrity checks. For password hashing,
+      use bcrypt, scrypt, or Argon2. Consult UniCredit's cryptography standards.
+    compliance:
+      - OWASP-A02:2021
+      - PCI-DSS-4.2.1
+      - CWE-327
+
+  - id: SEC-013
+    enabled: true
+    category: Security
+    severity: LOW
+    name: alert / confirm / prompt Usage
+    description: >
+      Browser dialog functions (alert, confirm, prompt) must not appear in
+      production banking UI. They are blocking, unbranded, and accessible to
+      content injection.
+    pattern: "\\b(alert|confirm|prompt)\\s*\\("
+    flags: ""
+    mode: line
+    skip_in_tests: true
+    message: "Browser dialog function (alert/confirm/prompt) found — not acceptable in production."
+    recommendation: "Replace with Angular Material Dialog, CDK dialog, or your design system's modal component."
+    compliance:
+      - OWASP-A05:2021
+
+
+# ============================================================
+#  CATEGORY 2: PERFORMANCE
+# ============================================================
+
+  - id: PERF-001
+    enabled: true
+    category: Performance
+    severity: HIGH
+    name: ngFor Without trackBy (Deprecated Syntax)
+    description: >
+      *ngFor without a trackBy function forces Angular to destroy and
+      re-create all DOM nodes on every change detection cycle. In lists
+      with financial data this causes visible re-renders and performance issues.
+      Additionally, *ngFor is deprecated in Angular 17+ — migrate to @for.
+    pattern: "\\*ngFor\\s*="
+    flags: "i"
+    mode: line
+    skip_in_tests: true
+    message: "*ngFor detected — missing trackBy function and deprecated in Angular 17+."
+    recommendation: >
+      Add trackBy: myTrackFn to all *ngFor directives.
+      Prefer migrating to Angular 21's @for directive which requires track:
+        @for (item of items; track item.id) { ... }
+    compliance:
+      - ANGULAR-BEST-PRACTICE
+
+  - id: PERF-002
+    enabled: true
+    category: Performance
+    severity: HIGH
+    name: Observable Subscription Without Cleanup
+    description: >
+      .subscribe() calls in components that are not paired with takeUntil()
+      or takeUntilDestroyed() create memory leaks — the subscription survives
+      after the component is destroyed and may trigger change detection on
+      detached components.
+    pattern: "\\.subscribe\\s*\\("
+    flags: ""
+    mode: line
+    file_pattern: "**/*.component.ts"
+    skip_in_tests: true
+    message: "Observable .subscribe() in component — verify takeUntilDestroyed() is used for cleanup."
+    recommendation: >
+      Use Angular 16+ takeUntilDestroyed():
+        import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+        this.myService.data$.pipe(takeUntilDestroyed()).subscribe(...);
+      Or use the async pipe in templates which handles cleanup automatically.
+    compliance:
+      - ANGULAR-BEST-PRACTICE
+      - CWE-401
+
+  - id: PERF-003
+    enabled: true
+    category: Performance
+    severity: HIGH
+    name: Nested subscribe() (Observable Anti-Pattern)
+    description: >
+      Nesting .subscribe() calls inside another .subscribe() creates
+      callback hell, makes error handling impossible, and causes multiple
+      active subscriptions. This is a known Angular anti-pattern.
+    pattern: "\\.subscribe\\s*\\([^)]*\\)\\s*\\{[^}]*\\.subscribe\\s*\\("
+    flags: "s"
+    mode: multiline
+    skip_in_tests: true
+    message: "Nested subscribe() detected — use RxJS composition operators instead."
+    recommendation: >
+      Replace nested subscribes with RxJS operators:
+        switchMap, mergeMap, concatMap (for dependent observables)
+        combineLatest, forkJoin, zip (for parallel observables)
+      Example: obs1$.pipe(switchMap(v => obs2$(v))).subscribe(...)
+    compliance:
+      - ANGULAR-BEST-PRACTICE
+
+  - id: PERF-004
+    enabled: true
+    category: Performance
+    severity: MEDIUM
+    name: Missing OnPush Change Detection
+    description: >
+      Components without ChangeDetectionStrategy.OnPush run change detection
+      on every browser event, causing unnecessary re-renders and slowing down
+      the application, especially in data-heavy banking UIs.
+    pattern: "@Component\\s*\\("
+    flags: ""
+    mode: line
+    file_pattern: "**/*.component.ts"
+    skip_in_tests: true
+    message: "@Component found — verify ChangeDetectionStrategy.OnPush is configured."
+    recommendation: >
+      Add to every component:
+        changeDetection: ChangeDetectionStrategy.OnPush
+      Then ensure the component uses observables and async pipe, or calls
+      cdr.markForCheck() when updating data manually.
+    compliance:
+      - ANGULAR-BEST-PRACTICE
+
+  - id: PERF-005
+    enabled: true
+    category: Performance
+    severity: MEDIUM
+    name: console.log in Production Code
+    description: >
+      console.log/debug calls are not stripped by default in Angular production
+      builds and add overhead to every call site. They may also expose data.
+    pattern: "\\bconsole\\.(log|debug|info)\\s*\\("
+    flags: ""
+    mode: line
+    skip_in_tests: true
+    message: "console.log/debug statement found — should not be present in production code."
+    recommendation: >
+      Remove all console.log calls. Use a structured logging service
+      (e.g. NGXLogger or a custom LogService) that is no-op in production
+      and integrates with UniCredit's log aggregation platform.
+    compliance:
+      - OWASP-A09:2021
+
+  - id: PERF-006
+    enabled: true
+    category: Performance
+    severity: MEDIUM
+    name: setTimeout / setInterval Without Clear
+    description: >
+      setInterval() and setTimeout() that are not cleared when a component
+      is destroyed cause memory leaks and can trigger callbacks on destroyed
+      component instances.
+    pattern: "\\b(setInterval|setTimeout)\\s*\\("
+    flags: ""
+    mode: line
+    file_pattern: "**/*.component.ts"
+    skip_in_tests: true
+    message: "setInterval/setTimeout in component — verify it is cleared in ngOnDestroy."
+    recommendation: >
+      Store the timer handle and clear it in ngOnDestroy:
+        private timer = setInterval(() => ..., 1000);
+        ngOnDestroy() { clearInterval(this.timer); }
+    compliance:
+      - CWE-401
+
+  - id: PERF-007
+    enabled: true
+    category: Performance
+    severity: LOW
+    name: Unoptimised Import (Barrel Import)
+    description: >
+      Importing from barrel index.ts files (import { X } from '../../index') can
+      pull in large portions of a module, increasing bundle size and initial
+      load time.
+    pattern: "from\\s+['\"]\\.\\.?/index['\"]"
+    flags: "i"
+    mode: line
+    skip_in_tests: true
+    message: "Barrel index import may increase bundle size — import directly from the source file."
+    recommendation: >
+      Import from the specific source file rather than via index.ts:
+        ✗ import { MyService } from '../../services/index';
+        ✓ import { MyService } from '../../services/my.service';
+    compliance:
+      - ANGULAR-BEST-PRACTICE
+
+
+# ============================================================
+#  CATEGORY 3: ERROR HANDLING
+# ============================================================
+
+  - id: ERR-001
+    enabled: true
+    category: Error Handling
+    severity: HIGH
+    name: Empty catch Block
+    description: >
+      A catch block with no code silently suppresses errors. This hides bugs,
+      makes debugging impossible, and can leave the application in an
+      inconsistent state with no visible indication.
+    pattern: "catch\\s*\\([^)]*\\)\\s*\\{\\s*\\}"
+    flags: "s"
+    mode: multiline
+    skip_in_tests: false
+    message: "Empty catch block silently swallows exceptions — errors are hidden from the system."
+    recommendation: >
+      At minimum: log the error and rethrow, or show user feedback:
+        catch (err) {
+          console.error('OperationName failed:', err);
+          throw err; // or: this.toastService.showError(...)
+        }
+    compliance:
+      - CWE-390
+      - OWASP-A09:2021
+
+  - id: ERR-002
+    enabled: true
+    category: Error Handling
+    severity: HIGH
+    name: Catch Block With Only Comment (Swallowed Error)
+    description: >
+      A catch block containing only a comment or a single console statement
+      still swallows the error — the application continues as if nothing failed.
+    pattern: "catch\\s*\\([^)]*\\)\\s*\\{\\s*\\/\\/"
+    flags: "s"
+    mode: multiline
+    skip_in_tests: false
+    message: "Catch block appears to suppress the error (only comment or no rethrow)."
+    recommendation: >
+      Either handle the error meaningfully (user notification, retry, state reset)
+      or rethrow it so higher-level handlers can act on it.
+    compliance:
+      - CWE-390
+
+  - id: ERR-003
+    enabled: true
+    category: Error Handling
+    severity: HIGH
+    name: HTTP Call Without catchError Operator
+    description: >
+      Angular HttpClient observables that are not wrapped with catchError()
+      will cause unhandled errors that crash the observable chain and may leave
+      the UI in a broken loading state.
+    pattern: "this\\.http\\.(get|post|put|delete|patch|head)\\s*\\("
+    flags: "i"
+    mode: line
+    skip_in_tests: true
+    message: "HttpClient call detected — verify catchError() is in the pipe() chain."
+    recommendation: >
+      Always wrap HTTP calls with catchError:
+        this.http.get<T>(url).pipe(
+          catchError(err => {
+            this.logger.error(err);
+            return throwError(() => err);
+          })
+        )
+    compliance:
+      - OWASP-A09:2021
+      - CWE-755
+
+  - id: ERR-004
+    enabled: true
+    category: Error Handling
+    severity: MEDIUM
+    name: Promise Without .catch() Handler
+    description: >
+      Promises that are not followed by .catch() or wrapped in try/catch will
+      result in an UnhandledPromiseRejection which is logged but not surfaced
+      to the user, leaving the UI in an unknown state.
+    pattern: "\\.then\\s*\\([^)]*\\)\\s*;"
+    flags: ""
+    mode: line
+    skip_in_tests: true
+    message: "Promise .then() chain without .catch() — unhandled rejections are invisible to users."
+    recommendation: >
+      Always add .catch() to promise chains, or convert to async/await with try/catch:
+        somePromise.then(result => ...).catch(err => handleError(err));
+    compliance:
+      - CWE-755
+
+  - id: ERR-005
+    enabled: true
+    category: Error Handling
+    severity: MEDIUM
+    name: throw new Error Without Message
+    description: >
+      throw new Error() without a descriptive message makes debugging
+      production issues significantly harder — error logs show only 'Error'
+      with no context.
+    pattern: "throw\\s+new\\s+Error\\s*\\(\\s*\\)"
+    flags: ""
+    mode: line
+    skip_in_tests: false
+    message: "throw new Error() with no message — add context to aid debugging."
+    recommendation: >
+      Always include a meaningful error message:
+        throw new Error('PaymentService.submitPayment: amount cannot be negative');
+    compliance:
+      - CWE-209
+
+  - id: ERR-006
+    enabled: true
+    category: Error Handling
+    severity: LOW
+    name: Generic Error Class Usage
+    description: >
+      Using the built-in Error class directly for application errors loses
+      type information and makes error handling less precise.
+    pattern: "throw\\s+new\\s+Error\\s*\\("
+    flags: ""
+    mode: line
+    skip_in_tests: true
+    message: "Consider using a typed custom error class for better error categorisation."
+    recommendation: >
+      Create domain-specific error classes:
+        export class PaymentValidationError extends Error { ... }
+        export class AuthorisationError extends Error { ... }
+      This allows catch blocks to handle different error types explicitly.
+    compliance:
+      - OWASP-A09:2021
+
+
+# ============================================================
+#  CATEGORY 4: MAINTAINABILITY
+# ============================================================
+
+  - id: MAINT-001
+    enabled: true
+    category: Maintainability
+    severity: HIGH
+    name: TypeScript 'any' Type
+    description: >
+      Using 'any' disables TypeScript's type checking entirely for that
+      value, eliminating compile-time safety. This is especially dangerous
+      for financial data models where incorrect types cause silent data corruption.
+    pattern: ":\\s*any\\b"
+    flags: ""
+    mode: line
+    skip_in_tests: false
+    message: "TypeScript 'any' type disables type safety — use specific types or 'unknown'."
+    recommendation: >
+      Replace 'any' with:
+        - A specific interface/type for known structures
+        - 'unknown' with type guards for truly unknown inputs
+        - Generic types <T> when a function must be generic
+      Never use 'any' for financial data models (amounts, accounts, transactions).
+    compliance:
+      - OWASP-A04:2021
+
+  - id: MAINT-002
+    enabled: true
+    category: Maintainability
+    severity: HIGH
+    name: Type Assertion 'as any'
+    description: >
+      Casting values to 'as any' completely bypasses TypeScript's type system
+      and is a common way to accidentally introduce type errors that cause
+      runtime exceptions.
+    pattern: "\\bas\\s+any\\b"
+    flags: ""
+    mode: line
+    skip_in_tests: false
+    message: "'as any' type assertion bypasses TypeScript safety — use proper typing."
+    recommendation: >
+      Use specific type assertions: 'as MyInterface' or 'as unknown as MyInterface'
+      when bridging incompatible types. Prefer structural fixes over type casting.
+    compliance:
+      - OWASP-A04:2021
+
+  - id: MAINT-003
+    enabled: true
+    category: Maintainability
+    severity: MEDIUM
+    name: TODO / FIXME / HACK Comment
+    description: >
+      TODO, FIXME, HACK, and XXX comments indicate unresolved technical debt.
+      These must be tracked in the backlog and resolved — not left in production code.
+    pattern: "\\b(TODO|FIXME|HACK|XXX|KLUDGE)\\b"
+    flags: "i"
+    mode: line
+    skip_in_tests: false
+    match_in_comments: true
+    message: "Unresolved technical debt comment (TODO/FIXME/HACK) found."
+    recommendation: >
+      Create a corresponding ticket in JIRA/Azure DevOps.
+      Replace the comment with the ticket reference: // UC-1234: description
+      Address the underlying issue within the current or next sprint.
+    compliance: []
+
+  - id: MAINT-004
+    enabled: true
+    category: Maintainability
+    severity: MEDIUM
+    name: Non-Null Assertion Operator Overuse
+    description: >
+      The non-null assertion operator (!) tells TypeScript to ignore null/undefined.
+      Overuse hides potential null-reference errors that crash at runtime.
+    pattern: "[a-zA-Z_$][a-zA-Z0-9_$]*!\\.[a-zA-Z_$]"
+    flags: ""
+    mode: line
+    skip_in_tests: false
+    message: "Non-null assertion operator (!) used — verify null safety is actually guaranteed."
+    recommendation: >
+      Replace with explicit null checks or the optional chaining operator:
+        ✗ this.user!.account.balance
+        ✓ this.user?.account?.balance ?? 0
+    compliance:
+      - CWE-476
+
+  - id: MAINT-005
+    enabled: true
+    category: Maintainability
+    severity: LOW
+    name: Magic Number in Business Logic
+    description: >
+      Numeric literals scattered in business logic code are 'magic numbers' —
+      their meaning is unclear and they become maintenance risks when the value
+      needs to change (e.g. transaction limits, rate limits, timeouts).
+    pattern: "(?<![a-zA-Z_$'\"`])\\b([2-9]\\d{2,}|[1-9]\\d{3,})\\b(?![a-zA-Z_$'\"`])"
+    flags: ""
+    mode: line
+    skip_in_tests: true
+    message: "Large numeric literal may be a magic number — consider extracting to a named constant."
+    recommendation: >
+      Replace with clearly named constants or environment config:
+        ✗ if (amount > 50000) { ... }
+        ✓ const LARGE_TRANSACTION_THRESHOLD = 50_000;
+          if (amount > LARGE_TRANSACTION_THRESHOLD) { ... }
+    compliance: []
+
+  - id: MAINT-006
+    enabled: true
+    category: Maintainability
+    severity: LOW
+    name: Commented-Out Code Block
+    description: >
+      Commented-out code blocks clutter files, confuse reviewers, and suggest
+      incomplete implementations. Version control history serves as the archive.
+    pattern: "^\\s*\\/\\/.*[{};].*$"
+    flags: ""
+    mode: line
+    skip_in_tests: true
+    match_in_comments: true
+    message: "Possible commented-out code detected — use version control history instead."
+    recommendation: >
+      Delete commented-out code. If the code is needed later, retrieve it
+      from git history. If it's a temporary disable, add a tracked ticket reference.
+    compliance: []
+
+  - id: MAINT-007
+    enabled: true
+    category: Maintainability
+    severity: LOW
+    name: console.warn / console.error in Production
+    description: >
+      console.warn and console.error in production code output to browser
+      consoles visible to users and may expose internal error details.
+    pattern: "\\bconsole\\.(warn|error)\\s*\\("
+    flags: ""
+    mode: line
+    skip_in_tests: true
+    message: "console.warn/error found — use a structured logging service in production."
+    recommendation: >
+      Route all error/warning logging through a LogService or NGXLogger
+      that controls output based on environment and integrates with
+      UniCredit's centralised observability platform.
+    compliance:
+      - CWE-532
+      - OWASP-A09:2021
+
+
+# ============================================================
+#  CATEGORY 5: ANGULAR 21
+# ============================================================
+
+  - id: ANG-001
+    enabled: true
+    category: Angular 21
+    severity: HIGH
+    name: Deprecated *ngIf — Migrate to @if
+    description: >
+      *ngIf is deprecated in Angular 17+ and removed from Angular's recommended
+      style in favour of the built-in @if control flow. The new syntax is
+      more readable and has better type narrowing.
+    pattern: "\\*ngIf\\s*="
+    flags: "i"
+    mode: line
+    skip_in_tests: true
+    message: "*ngIf is deprecated in Angular 17+ — migrate to the new @if control flow."
+    recommendation: >
+      Replace:
+        <div *ngIf="isLoggedIn">...</div>
+      With:
+        @if (isLoggedIn) { <div>...</div> }
+      The new @if also enables type narrowing in the template.
+    compliance:
+      - ANGULAR-BEST-PRACTICE
+
+  - id: ANG-002
+    enabled: true
+    category: Angular 21
+    severity: HIGH
+    name: Deprecated *ngSwitch — Migrate to @switch
+    description: >
+      *ngSwitch is deprecated in Angular 17+ in favour of the new @switch
+      built-in control flow block.
+    pattern: "\\[ngSwitch\\]|\\*ngSwitchCase|\\*ngSwitchDefault"
+    flags: "i"
+    mode: line
+    skip_in_tests: true
+    message: "*ngSwitch is deprecated in Angular 17+ — migrate to @switch."
+    recommendation: >
+      Replace:
+        <ng-container [ngSwitch]="status">
+          <span *ngSwitchCase="'active'">Active</span>
+        </ng-container>
+      With:
+        @switch (status) {
+          @case ('active') { <span>Active</span> }
+        }
+    compliance:
+      - ANGULAR-BEST-PRACTICE
+
+  - id: ANG-003
+    enabled: true
+    category: Angular 21
+    severity: HIGH
+    name: Non-Standalone Component (NgModule Pattern)
+    description: >
+      Angular 21 recommends standalone components exclusively.
+      Non-standalone components require NgModule declarations which add
+      boilerplate and prevent tree-shaking at the component level.
+    pattern: "@NgModule\\s*\\("
+    flags: ""
+    mode: line
+    skip_in_tests: true
+    message: "@NgModule found — Angular 21 recommends standalone components without NgModules."
+    recommendation: >
+      Migrate to standalone components:
+        @Component({ standalone: true, imports: [CommonModule, ...], ... })
+      Use 'ng generate component --standalone' for new components.
+      The Angular migration schematic can assist: ng generate @angular/core:standalone
+    compliance:
+      - ANGULAR-BEST-PRACTICE
+
+  - id: ANG-004
+    enabled: true
+    category: Angular 21
+    severity: MEDIUM
+    name: ViewEncapsulation.None
+    description: >
+      ViewEncapsulation.None removes all style encapsulation — component styles
+      become global, polluting other components and causing hard-to-debug
+      style conflicts in large applications.
+    pattern: "ViewEncapsulation\\.None"
+    flags: ""
+    mode: line
+    skip_in_tests: true
+    message: "ViewEncapsulation.None disables style isolation — styles will leak globally."
+    recommendation: >
+      Use the default Emulated encapsulation or ShadowDom for full isolation.
+      If global styles are needed, place them in styles.scss instead.
+    compliance:
+      - ANGULAR-BEST-PRACTICE
+
+  - id: ANG-005
+    enabled: true
+    category: Angular 21
+    severity: MEDIUM
+    name: Direct DOM Manipulation via nativeElement
+    description: >
+      Accessing ElementRef.nativeElement to directly manipulate the DOM
+      bypasses Angular's change detection and breaks server-side rendering.
+      It is also an XSS risk if used with innerHTML.
+    pattern: "\\.nativeElement\\.(style|innerHTML|className|setAttribute|removeAttribute|textContent)\\s*="
+    flags: "i"
+    mode: line
+    skip_in_tests: true
+    message: "Direct DOM manipulation via nativeElement bypasses Angular's change detection."
+    recommendation: >
+      Use Angular's Renderer2 service for DOM manipulation:
+        constructor(private renderer: Renderer2, private el: ElementRef) {}
+        this.renderer.setStyle(this.el.nativeElement, 'display', 'none');
+      Or better — drive appearance through component state and CSS bindings.
+    compliance:
+      - OWASP-A03:2021
+      - ANGULAR-BEST-PRACTICE
+
+  - id: ANG-006
+    enabled: true
+    category: Angular 21
+    severity: MEDIUM
+    name: HTTP Call Directly in Component
+    description: >
+      Making HTTP calls directly from a component (injecting HttpClient into
+      a component) violates the separation of concerns principle. Data access
+      logic should live in services, not in UI components.
+    pattern: "private\\s+\\w*http\\w*\\s*:\\s*HttpClient"
+    flags: "i"
+    mode: line
+    file_pattern: "**/*.component.ts"
+    skip_in_tests: true
+    message: "HttpClient injected directly into a component — move data access to a service."
+    recommendation: >
+      Create a dedicated service (e.g. PaymentService, AccountService) that
+      encapsulates all HTTP calls. Inject the service into the component.
+      This makes testing, caching, and error handling much easier.
+    compliance:
+      - ANGULAR-BEST-PRACTICE
+
+  - id: ANG-007
+    enabled: true
+    category: Angular 21
+    severity: MEDIUM
+    name: Subject Instead of Signal
+    description: >
+      Angular 21 promotes Signals as the preferred reactive primitive for
+      component state. BehaviorSubject/Subject are still valid for inter-service
+      communication, but component-local state should use signals.
+    pattern: "new\\s+BehaviorSubject\\s*\\("
+    flags: ""
+    mode: line
+    file_pattern: "**/*.component.ts"
+    skip_in_tests: true
+    message: "BehaviorSubject in component — consider using Angular Signals for local state."
+    recommendation: >
+      Replace component-local BehaviorSubject with Signal:
+        ✗ private loading$ = new BehaviorSubject<boolean>(false);
+        ✓ loading = signal(false);
+           // update: this.loading.set(true);
+           // read: this.loading()
+    compliance:
+      - ANGULAR-BEST-PRACTICE
+
+  - id: ANG-008
+    enabled: true
+    category: Angular 21
+    severity: LOW
+    name: ngOnInit With Direct Subscription (No Cleanup Guard)
+    description: >
+      Subscriptions created inside ngOnInit must be cleaned up.
+      If no takeUntil/takeUntilDestroyed/async pipe pattern is visible
+      near the subscription, it is likely leaking.
+    pattern: "ngOnInit\\s*\\(\\s*\\).*\\.subscribe\\s*\\("
+    flags: "s"
+    mode: multiline
+    file_pattern: "**/*.component.ts"
+    skip_in_tests: true
+    message: "Subscription inside ngOnInit — verify takeUntilDestroyed() is applied for cleanup."
+    recommendation: >
+      Use takeUntilDestroyed() (Angular 16+):
+        ngOnInit() {
+          this.service.data$.pipe(
+            takeUntilDestroyed(this.destroyRef)
+          ).subscribe(data => this.data = data);
+        }
+    compliance:
+      - CWE-401
+      - ANGULAR-BEST-PRACTICE
+
+
+# ============================================================
+#  CATEGORY 6: BANKING COMPLIANCE
+# ============================================================
+
+  - id: BANK-001
+    enabled: true
+    category: Banking Compliance
+    severity: CRITICAL
+    name: IBAN Pattern in Source Code
+    description: >
+      An IBAN-formatted string literal was detected in source code.
+      Real account IBANs must never be hardcoded — this is a GDPR and
+      PCI-DSS violation and a serious data breach risk.
+    pattern: "\\b[A-Z]{2}\\d{2}[A-Z0-9]{4}\\d{7}([A-Z0-9]?){0,16}\\b"
+    flags: ""
+    mode: line
+    skip_in_tests: false
+    match_in_comments: true
+    message: "IBAN-formatted string detected in source code — real account numbers must not be hardcoded."
+    recommendation: >
+      Remove the IBAN immediately. If used for testing, replace with a clearly
+      fictitious value (IT60X0542811101000000123456 is a standard test IBAN).
+      Real IBANs must only exist in the database, never in source code.
+    compliance:
+      - GDPR-Art5
+      - PCI-DSS-3.4
+      - OWASP-A02:2021
+      - CWE-312
+
+  - id: BANK-002
+    enabled: true
+    category: Banking Compliance
+    severity: CRITICAL
+    name: Payment Card Number Pattern
+    description: >
+      A payment card number pattern was detected in source code.
+      Card numbers (PANs) are PCI-DSS protected data and must never appear
+      in source files, logs, or version control.
+    pattern: "\\b(?:4[0-9]{12}(?:[0-9]{3})?|(?:5[1-5][0-9]{2}|222[1-9]|22[3-9][0-9]|2[3-6][0-9]{2}|27[01][0-9]|2720)[0-9]{12}|3[47][0-9]{13}|6(?:011|5[0-9][0-9])[0-9]{12})\\b"
+    flags: ""
+    mode: line
+    skip_in_tests: false
+    match_in_comments: true
+    message: "Payment card number (PAN) pattern detected — this is a PCI-DSS critical violation."
+    recommendation: >
+      Remove immediately and treat as a potential data breach.
+      Use masked/tokenized values for testing (e.g. 4111111111111111 is the
+      standard Visa test card). Rotate any keys/secrets in the same file.
+    compliance:
+      - PCI-DSS-3.4
+      - PCI-DSS-3.3
+      - CWE-312
+      - GDPR-Art25
+
+  - id: BANK-003
+    enabled: true
+    category: Banking Compliance
+    severity: HIGH
+    name: Italian Fiscal Code (Codice Fiscale) in Source
+    description: >
+      An Italian fiscal code (Codice Fiscale) pattern was detected in source code.
+      This is personal data under GDPR and must not be hardcoded in source files.
+    pattern: "\\b[A-Z]{6}[0-9]{2}[ABCDEHLMPRST][0-9]{2}[A-Z][0-9]{3}[A-Z]\\b"
+    flags: ""
+    mode: line
+    skip_in_tests: false
+    match_in_comments: true
+    message: "Italian Fiscal Code (Codice Fiscale) pattern detected — GDPR personal data."
+    recommendation: >
+      Remove all real fiscal codes from source code. For testing, use the
+      official test fiscal codes provided by Agenzia delle Entrate.
+    compliance:
+      - GDPR-Art5
+      - GDPR-Art25
+      - D.Lgs-196/2003
+
+  - id: BANK-004
+    enabled: true
+    category: Banking Compliance
+    severity: HIGH
+    name: Insecure Direct Object Reference Risk
+    description: >
+      Using user-controlled IDs directly in API paths without authorisation checks
+      is a classic Insecure Direct Object Reference (IDOR) vulnerability.
+      In banking, this can expose another customer's account data.
+    pattern: "\\/(accounts?|payments?|transactions?|cards?)\\/$\\{[^}]+\\}"
+    flags: "i"
+    mode: line
+    skip_in_tests: true
+    message: "Dynamic ID in financial API path — verify authorisation check is applied server-side."
+    recommendation: >
+      Ensure every endpoint that takes an account/transaction/card ID performs
+      a server-side authorisation check that the requesting user owns that resource.
+      Client-side guards are not sufficient.
+    compliance:
+      - OWASP-A01:2021
+      - PCI-DSS-7.2
+      - CWE-639
+
+  - id: BANK-005
+    enabled: true
+    category: Banking Compliance
+    severity: HIGH
+    name: Financial Amount Without Decimal Handling
+    description: >
+      Performing arithmetic on floating-point numbers (JavaScript number type)
+      for monetary amounts causes rounding errors. Financial systems must
+      use integer cent arithmetic or a decimal library.
+    pattern: "(amount|balance|total|price|fee|rate|interest)\\s*[+\\-\\*\\/]=?\\s*[0-9]+\\.[0-9]+"
+    flags: "i"
+    mode: line
+    skip_in_tests: false
+    message: "Floating-point arithmetic detected on financial amount — use integer cents or a decimal library."
+    recommendation: >
+      Use integer arithmetic (store amounts in cents):
+        ✗ total = price * 1.22;
+        ✓ totalCents = Math.round(priceCents * 122) / 100;
+      Or use a decimal library (e.g. decimal.js, bignumber.js):
+        const result = new Decimal(price).times('1.22').toFixed(2);
+    compliance:
+      - PCI-DSS-6.2.4
+      - CWE-682
+
+  - id: BANK-006
+    enabled: true
+    category: Banking Compliance
+    severity: MEDIUM
+    name: Disabled CORS / Security Headers in Proxy Config
+    description: >
+      Angular proxy configuration that disables CORS security headers or
+      allows all origins (*) must not be deployed to production.
+    pattern: "(changeOrigin|secure)\\s*:\\s*false"
+    flags: "i"
+    mode: line
+    skip_in_tests: false
+    message: "Insecure proxy configuration detected (changeOrigin:false or secure:false)."
+    recommendation: >
+      Proxy configs with secure:false or wildcard CORS are only acceptable
+      for local development. Ensure proxy.conf.json is excluded from production builds
+      and that production API servers enforce strict CORS policies.
+    compliance:
+      - OWASP-A05:2021
+      - PCI-DSS-1.3
+
+  - id: BANK-007
+    enabled: true
+    category: Banking Compliance
+    severity: MEDIUM
+    name: Audit Trail Missing on State-Changing Operation
+    description: >
+      Financial state-changing operations (payments, transfers, account updates)
+      should log an audit entry. Code paths that modify financial state without
+      any audit logging call are a compliance risk.
+    pattern: "(submitPayment|executeTransfer|updateAccount|deleteTransaction|approveLoan|createOrder)\\s*\\("
+    flags: "i"
+    mode: line
+    skip_in_tests: true
+    message: "Financial state-changing operation detected — verify audit log entry is created."
+    recommendation: >
+      Every financial operation must emit an audit event:
+        await this.auditService.log({
+          action: 'PAYMENT_SUBMITTED',
+          userId: this.authService.currentUser.id,
+          details: { amount, iban },
+          timestamp: new Date()
+        });
+    compliance:
+      - PCI-DSS-10.2
+      - DORA-Art-9
+      - Banca-d-Italia-Circ-285
+
+  - id: BANK-008
+    enabled: true
+    category: Banking Compliance
+    severity: MEDIUM
+    name: Hardcoded Timeout / Retry Values for Financial Calls
+    description: >
+      Hardcoded timeout and retry values for financial API calls should be
+      configurable via environment config to allow tuning without code changes.
+    pattern: "(timeout|retryWhen|retry)\\s*\\(\\s*[0-9]{4,}"
+    flags: "i"
+    mode: line
+    skip_in_tests: true
+    message: "Hardcoded timeout/retry value — financial call timings should be environment-configurable."
+    recommendation: >
+      Externalise to environment configuration:
+        timeout(environment.paymentApiTimeoutMs)
+      This allows SRE to tune without a deployment and enables environment-specific
+      SLA configurations (dev vs. staging vs. production).
+    compliance:
+      - DORA-Art-9
+      - PCI-DSS-6.3.1
