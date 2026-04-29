@@ -1,4 +1,4 @@
-# UniCredit Angular 21 — Static Code Review Tool
+# Angular 21 — Static Code Review Tool
 
 > Enterprise-grade, fully **offline** static analysis tool for Angular 21 TypeScript/JavaScript codebases.
 > No AI, no API calls, no internet required — safe to run inside corporate firewalls.
@@ -27,7 +27,7 @@
 
 ## Overview
 
-This tool was built to introduce a **code review culture** at UniCredit by automating the detection of common issues in Angular 21 projects. It performs static analysis using configurable regex-based rules — no compiler or external service required.
+This tool was built to introduce a **code review culture** at acme by automating the detection of common issues in Angular 21 projects. It performs static analysis using configurable regex-based rules — no compiler or external service required.
 
 It scans every `.ts` and `.js` file in an Angular project and produces two reports:
 
@@ -75,7 +75,7 @@ npm --version
 
 ### Step 1 — Navigate to the tool folder
 ```bash
-cd unicredit-review-tool
+cd acme-review-tool
 ```
 
 ### Step 2 — Install dependencies
@@ -99,9 +99,9 @@ node review.js --help
 
 Expected output:
 ```
-Usage: unicredit-review [options]
+Usage: acme-review [options]
 
-UniCredit Angular 21 Enterprise Code Review Tool
+acme Angular 21 Enterprise Code Review Tool
 ...
 ```
 
@@ -113,7 +113,7 @@ UniCredit Angular 21 Enterprise Code Review Tool
 ```bash
 node review.js --project /path/to/angular-app
 ```
-Generates `unicredit-review-report.xlsx` and `unicredit-review-report.html` in the current directory.
+Generates `acme-review-report.xlsx` and `acme-review-report.html` in the current directory.
 
 ---
 
@@ -124,7 +124,7 @@ node review.js [options]
 Options:
   -p, --project <path>      Path to the Angular project root  (REQUIRED)
   -c, --config <path>       Path to rules YAML config         (default: ./config/rules.yaml)
-  -o, --output <path>       Output base path without extension (default: ./unicredit-review-report)
+  -o, --output <path>       Output base path without extension (default: ./acme-review-report)
   -f, --format <format>     excel | html | both               (default: both)
   -s, --severity <level>    Minimum severity to include       (default: INFO)
       --no-color            Disable coloured terminal output
@@ -138,27 +138,27 @@ Options:
 
 **Scan a project, output both formats:**
 ```bash
-node review.js --project C:\projects\unicredit-angular-app
+node review.js --project C:\projects\acme-angular-app
 ```
 
 **Show only HIGH and CRITICAL findings:**
 ```bash
-node review.js --project C:\projects\unicredit-angular-app --severity HIGH
+node review.js --project C:\projects\acme-angular-app --severity HIGH
 ```
 
 **Generate Excel only, save to a reports folder:**
 ```bash
-node review.js --project C:\projects\unicredit-angular-app --format excel --output C:\reports\sprint-42
+node review.js --project C:\projects\acme-angular-app --format excel --output C:\reports\sprint-42
 ```
 
 **Use a custom rules config:**
 ```bash
-node review.js --project C:\projects\unicredit-angular-app --config C:\rules\unicredit-custom.yaml
+node review.js --project C:\projects\acme-angular-app --config C:\rules\acme-custom.yaml
 ```
 
 **Disable terminal colour (for CI logs):**
 ```bash
-node review.js --project C:\projects\unicredit-angular-app --no-color
+node review.js --project C:\projects\acme-angular-app --no-color
 ```
 
 ---
@@ -418,7 +418,7 @@ private legacyAdapter: any; // review-ignore — third-party SDK has no types
 
 ## Adding Custom Rules
 
-To add a new rule specific to UniCredit's codebase, open `config/rules.yaml` and add an entry following the standard structure.
+To add a new rule specific to acme's codebase, open `config/rules.yaml` and add an entry following the standard structure.
 
 **Example — detect direct use of a deprecated internal API:**
 ```yaml
@@ -437,30 +437,30 @@ To add a new rule specific to UniCredit's codebase, open `config/rules.yaml` and
   message: "LegacyPaymentService is deprecated — use PaymentGatewayService."
   recommendation: >
     Replace LegacyPaymentService with PaymentGatewayService.
-    See migration guide: https://confluence.unicredit.eu/payment-migration
+    See migration guide: https://confluence.acme.eu/payment-migration
   compliance:
     - UC-INTERNAL-STD-2025
 ```
 
-**Example — flag hardcoded UniCredit environment URLs:**
+**Example — flag hardcoded acme environment URLs:**
 ```yaml
 - id: UC-002
   enabled: true
   category: Security
   severity: HIGH
-  name: Hardcoded UniCredit Internal URL
+  name: Hardcoded acme Internal URL
   description: >
-    UniCredit internal API URLs must be read from environment config,
+    acme internal API URLs must be read from environment config,
     not hardcoded. Hardcoded URLs break environment promotion and
     expose internal network topology.
-  pattern: "(api|svc|ws)\\.unicredit\\.(eu|it)"
+  pattern: "(api|svc|ws)\\.acme\\.(eu|it)"
   flags: "i"
   mode: line
   skip_in_tests: false
-  message: "Hardcoded UniCredit internal URL — move to environment configuration."
+  message: "Hardcoded acme internal URL — move to environment configuration."
   recommendation: >
     Use Angular environment files:
-      environment.ts: { paymentApiUrl: 'https://api.unicredit.eu/payments' }
+      environment.ts: { paymentApiUrl: 'https://api.acme.eu/payments' }
     Then: this.http.get(environment.paymentApiUrl + '/submit')
   compliance:
     - OWASP-A05:2021
@@ -471,7 +471,7 @@ To add a new rule specific to UniCredit's codebase, open `config/rules.yaml` and
 ## Project Structure
 
 ```
-unicredit-review-tool/
+acme-review-tool/
 │
 ├── review.js                    # CLI entry point — run this
 │
@@ -526,7 +526,7 @@ Exit code `2` is intentional — it allows CI/CD pipelines to block merges when 
     versionSpec: '18.x'
 
 - script: |
-    cd unicredit-review-tool
+    cd acme-review-tool
     npm install
     node review.js \
       --project $(Build.SourcesDirectory) \
@@ -534,7 +534,7 @@ Exit code `2` is intentional — it allows CI/CD pipelines to block merges when 
       --format both \
       --severity HIGH \
       --no-color
-  displayName: 'Run UniCredit Code Review'
+  displayName: 'Run acme Code Review'
   continueOnError: false  # Fail the build on exit code 2
 
 - task: PublishBuildArtifacts@1
@@ -563,11 +563,11 @@ jobs:
           node-version: '18'
 
       - name: Install review tool
-        run: cd unicredit-review-tool && npm install
+        run: cd acme-review-tool && npm install
 
       - name: Run code review
         run: |
-          node unicredit-review-tool/review.js \
+          node acme-review-tool/review.js \
             --project . \
             --output ./reports/review \
             --format both \
@@ -587,7 +587,7 @@ jobs:
 stage('Code Review') {
     steps {
         sh '''
-            cd unicredit-review-tool
+            cd acme-review-tool
             npm install
             node review.js \
               --project ${WORKSPACE} \
@@ -629,7 +629,7 @@ stage('Code Review') {
 **Q: Can I run this as part of a pre-commit hook?**
 > Yes. Install [Husky](https://typicode.com/husky) and add:
 > ```json
-> "pre-commit": "node unicredit-review-tool/review.js --project . --severity CRITICAL --format html --no-color"
+> "pre-commit": "node acme-review-tool/review.js --project . --severity CRITICAL --format html --no-color"
 > ```
 > Running only `--severity CRITICAL` on commit keeps it fast.
 
@@ -665,4 +665,4 @@ stage('Code Review') {
 
 ---
 
-*Built for UniCredit · Angular 21 · Enterprise use · Fully offline*
+*Built for acme · Angular 21 · Enterprise use · Fully offline*
